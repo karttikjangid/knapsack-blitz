@@ -132,19 +132,16 @@ def mitm(ws, vs, W):
 
     A = half(0, n >> 1)
     B = half(n >> 1, n)
-    Bv = list(map(and_, B, repeat(msk)))
-    M = list(accumulate(Bv, max))
-    M.insert(0, -1)
-    B = list(compress(B, map(lt, M, Bv)))
+    # M[j]: best value of B[0..j]; A ascending in weight, so the B pointer only moves down
     Bw = list(map(rshift, B, repeat(SH)))
-    Bv = list(map(and_, B, repeat(msk)))
+    M = list(accumulate(map(and_, B, repeat(msk)), max))
     j = len(B) - 1
     best = 0
     for wa, va in zip(map(rshift, A, repeat(SH)), map(and_, A, repeat(msk))):
         r = W - wa
         while Bw[j] > r:
             j -= 1
-        s = va + Bv[j]
+        s = va + M[j]
         if s > best:
             best = s
     return best
@@ -213,14 +210,19 @@ def main():
             else:
                 ws = list(map(int, t[p:e:2]))
                 vs = list(map(int, t[p + 1:e:2]))
+            if N * W <= 4000 and max(ws) <= W + 64:
+                # an item a little heavier than W changes nothing in cap_dp (its shift
+                # stays small), so no filtering here; a far heavier one would be costly
+                r = sum(vs) if sum(ws) <= W else cap_dp(ws, vs, W)
+                out.append(str(r))
+                p = e
+                continue
             if max(ws) > W:
                 k = [i for i in range(N) if ws[i] <= W]
                 ws = [ws[i] for i in k]
                 vs = [vs[i] for i in k]
             if sum(ws) <= W:
                 r = sum(vs)
-            elif len(ws) * W <= 4000:
-                r = cap_dp(ws, vs, W)
             else:
                 need('r')
                 r = fix(ws, vs, W)
