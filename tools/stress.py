@@ -9,8 +9,25 @@ import sys
 
 def one(rnd):
     R = rnd.randint
-    kind = rnd.choice("cvmfx")
-    if kind == "c":  # small capacity
+    kind = rnd.choice("cvmfxb")
+    if kind == "b":  # many items, small capacity (per-weight buckets)
+        n = R(2001, 6000) if rnd.random() < 0.8 else 20000
+        W = R(1, 255) if rnd.random() < 0.3 else R(1, 70)
+        it = []
+        low = R(1, W) if rnd.random() < 0.4 else 0  # a weight whose items are all nearly worthless
+        for _ in range(n):
+            w = R(1, W) if rnd.random() < 0.95 else R(W + 1, 10**12)
+            if w == low:
+                it.append((w, R(0, 10)))
+                continue
+            if rnd.random() < 0.5:
+                v = R(0, 10**9)
+            else:  # skewed: heavy weights get tiny values, so a value cut would drop them
+                v = R(0, 10**9 // (w * w)) if w <= W else R(0, 10**9)
+            it.append((w, v))
+        if rnd.random() < 0.3:
+            it += [(R(1, W), 0)] * R(1, 50)
+    elif kind == "c":  # small capacity
         n = R(0, 60)
         W = R(0, 3000 // max(n, 1))
         wmax = rnd.choice([3, W // 2 + 1, W + 5, 10**12])

@@ -47,14 +47,37 @@ def heavy(ws, vt, W):
     if W <= 4096 and n > 3 * W:
         # only the W // w most valuable items of each weight w can be used together;
         # float keys w * 2^32 + v stay exact (below 2^53) and sort faster than ints
-        ks = sorted(map(add, map(mul, ws, repeat(4294967296.0)), map(float, vt)))
-        keep = []
-        hi = 0
-        for w in range(1, W + 1):
-            lo = hi
-            hi = bisect_left(ks, (w + 1) * 4294967296.0, lo)
-            if hi > lo:
-                keep += ks[max(lo, hi - W // w):hi]
+        vf = list(map(float, vt))
+        cut = None
+        if W < 256 and n > 2000:
+            # Sort fewer: try only the values at or above a sampled threshold. A weight that
+            # keeps fewer than W // w items that way must have lost none, else start over.
+            f = 2.0 * W * W / n + 0.02
+            if f < 0.6:
+                s = sorted(vf[::16])
+                tau = s[int(len(s) * (1 - f))]
+                k = list(map(tau.__le__, vf))
+                cut = list(compress(ws, k)), list(compress(vf, k))
+        cb = None
+        while True:
+            a, b = cut or (ws, vf)
+            ks = sorted(map(add, map(mul, a, repeat(4294967296.0)), b))
+            keep = []
+            hi = 0
+            for w in range(1, W + 1):
+                lo = hi
+                hi = bisect_left(ks, (w + 1) * 4294967296.0, lo)
+                q = W // w
+                if cut and hi - lo < q:
+                    if cb is None:
+                        cb = bytes(ws)  # every weight here is below 256
+                    if cb.count(w) > hi - lo:
+                        break
+                if hi > lo:
+                    keep += ks[max(lo, hi - q):hi]
+            else:
+                break
+            cut = None
         keep = list(map(int, keep))
         ws = list(map(rshift, keep, repeat(32)))
         vs = list(map(and_, keep, repeat(0xFFFFFFFF)))
