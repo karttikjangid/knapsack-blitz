@@ -175,7 +175,7 @@ def window(sw, sv, pw, b, W):
     k = list(map(cap.__ge__, sw[lo:hi]))
     x = list(compress(sw[lo:hi], k))
     if not x:
-        return 0
+        return sum(sv[:lo])
     return sum(sv[:lo]) + exact(x, list(compress(sv[lo:hi], k)), cap)
 ''', 'm': r'''
 from itertools import accumulate, repeat
