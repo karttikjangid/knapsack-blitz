@@ -12,9 +12,10 @@ def cap_dp(ws, vs, W):
     for w, v in zip(ws, vs):
         if w > W:
             continue
-        c = ((dp + v * ones) << (w * B)) & full
-        t = ((dp | H) - c) & H  # guard set where dp >= c
-        dp = c ^ ((dp ^ c) & (t - (t >> sh)))
+        # x = c - dp + H lane by lane (no borrows); its guard is set where c >= dp
+        x = ((((dp + v * ones) << (w * B)) & full) | H) - dp
+        g = x & H
+        dp += x & (g - (g >> sh))  # add c - dp where it is positive
     return dp >> (W * B)
 
 
@@ -159,9 +160,9 @@ def val_dp(ws, vs, W):
     dp = (S * ones) ^ S
     sh = B - 1
     for w, v in zip(ws, vs):
-        c = ((dp << (v * B)) & full) + w * ones
-        t = ((c | H) - dp) & H
-        dp = c ^ ((dp ^ c) & (t - (t >> sh)))
+        x = (dp | H) - ((dp << (v * B)) & full) - w * ones
+        g = x & H  # guard set where dp >= c
+        dp -= x & (g - (g >> sh))  # take dp - c off where it is not negative
     t = ((((W + 1) * ones) | H) - dp) & H
     return t.bit_count() - 1
 ''', 'g': r'''
