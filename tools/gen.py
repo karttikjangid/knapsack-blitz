@@ -63,25 +63,32 @@ def main():
     T["t04"] = [case(it, 4000)]
     # 40 mixed
     c = []
+    # the rules leave these ranges open, so each seed draws them
+    wtop = rnd.choice([100, 250, 500])
+    vtop = rnd.choice([1000, 10**6, 10**9])
     for _ in range(10):
-        c.append(case([(R(1, 100), R(0, 10**6)) for _ in range(R(40, 80))], R(200, 500)))
+        W = R(200, 500)
+        c.append(case([(R(1, min(wtop, W)), R(0, vtop)) for _ in range(R(40, 80))], W))
     for _ in range(10):
         it = [(R(10**8, 10**12), R(0, 10)) for _ in range(R(40, 80))]
-        c.append(case(it, sum(w for w, _ in it) // 2))
+        c.append(case(it, sum(w for w, _ in it) * R(30, 70) // 100))
     for _ in range(10):
         it = [(R(10**10, 10**12), R(10**7, 10**9)) for _ in range(R(12, 26))]
-        c.append(case(it, sum(w for w, _ in it) // 2))
+        c.append(case(it, sum(w for w, _ in it) * R(30, 70) // 100))
     for _ in range(10):
         it = [(R(1, 10**12), R(0, 10**9)) for _ in range(R(50, 300))]
         c.append(case(it, R(sum(w for w, _ in it), 10**18)))
     T["t05"] = c
     # MITM 26, 28, 30
     c = []
-    for n, corr in ((26, False), (28, True), (30, False)):
+    # which of the three is the correlated one, and how close "close to w / 1000" is, are open
+    corr_n = rnd.choice([26, 28, 30])
+    noise = rnd.choice([0, 10, 1000, 100000])
+    for n in (26, 28, 30):
         it = []
         for _ in range(n):
             w = R(10**11, 10**12)
-            v = w // 1000 + R(-1000, 1000) if corr else R(10**8, 10**9)
+            v = w // 1000 + R(-noise, noise) if n == corr_n else R(10**8, 10**9)
             it.append((w, v))
         S = sum(w for w, _ in it)
         c.append(case(it, S * R(40, 60) // 100))
