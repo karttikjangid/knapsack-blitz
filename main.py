@@ -31,7 +31,9 @@ def case(t, p, e, W):
     vt = t[p + 1:e:2]
     if W < 100000000000:
         lw = len(str(W))
-        if max(map(len, wt)) > lw:  # a longer token is heavier than W
+        # A longer token is heavier than W. Only a speed-up (the int filter below is exact),
+        # so a sample decides whether scanning every token is worth it.
+        if max(map(len, wt[::32])) > lw:
             k = list(map(lw.__ge__, map(len, wt)))
             wt = list(compress(wt, k))
             vt = list(compress(vt, k))
