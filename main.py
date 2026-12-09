@@ -10,6 +10,8 @@ def cap_dp(ws, vs, W):
     dp = 0
     sh = B - 1
     for w, v in zip(ws, vs):
+        if w > W:
+            continue
         c = ((dp + v * ones) << (w * B)) & full
         t = ((dp | H) - c) & H  # guard set where dp >= c
         dp = c ^ ((dp ^ c) & (t - (t >> sh)))
@@ -88,7 +90,7 @@ def fix(ws, vs, W):
     if g < 0:
         return lb
     mid = list(map(le, map(abs, d), repeat(g)))
-    if n > 24 and sum(mid) > 20:
+    if n > 34 and sum(mid) > 20:
         # a better lower bound: the items around the break item solved exactly, the rest greedy
         lo = max(0, b - 10)
         hi = min(n, lo + 20)
