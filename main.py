@@ -162,6 +162,31 @@ def val_dp(ws, vs, W):
         dp = c ^ ((dp ^ c) & (t - (t >> sh)))
     t = ((((W + 1) * ones) | H) - dp) & H
     return t.bit_count() - 1
+''', 'g': r'''
+from itertools import compress
+
+
+def case(t, p, e, W):
+    # any case that is not trivial and not a tiny DP
+    wt = t[p:e:2]
+    vt = t[p + 1:e:2]
+    if W < 100000000000:
+        lw = len(str(W))
+        if max(map(len, wt)) > lw:  # a longer token is heavier than W
+            k = list(map(lw.__ge__, map(len, wt)))
+            wt = list(compress(wt, k))
+            vt = list(compress(vt, k))
+    ws = list(map(int, wt))
+    if ws and max(ws) > W:
+        k = list(map(W.__ge__, ws))
+        ws = list(compress(ws, k))
+        vt = list(compress(vt, k))
+    if sum(ws) <= W:
+        return sum(map(int, vt))
+    if len(ws) * W <= 4000:
+        return cap_dp(ws, list(map(int, vt)), W)
+    need('r')
+    return heavy(ws, vt, W)
 '''}
 
 
@@ -203,50 +228,23 @@ def main():
             r = 0
         elif N * 1000000000000 <= W:
             r = sum(map(int, t[p + 1:e:2]))
-        elif N <= 64:
+        elif N <= 64 and N * W <= 4000:
             if A:
                 ws = A[p:e:2]
                 vs = A[p + 1:e:2]
             else:
                 ws = list(map(int, t[p:e:2]))
                 vs = list(map(int, t[p + 1:e:2]))
-            if N * W <= 4000 and max(ws) <= W + 64:
+            if max(ws) <= W + 64:
                 # an item a little heavier than W changes nothing in cap_dp (its shift
                 # stays small), so no filtering here; a far heavier one would be costly
                 r = sum(vs) if sum(ws) <= W else cap_dp(ws, vs, W)
-                out.append(str(r))
-                p = e
-                continue
-            if max(ws) > W:
-                k = [i for i in range(N) if ws[i] <= W]
-                ws = [ws[i] for i in k]
-                vs = [vs[i] for i in k]
-            if sum(ws) <= W:
-                r = sum(vs)
             else:
-                need('r')
-                r = fix(ws, vs, W)
+                need('g')
+                r = case(t, p, e, W)
         else:
-            from itertools import compress
-            wt = t[p:e:2]
-            vt = t[p + 1:e:2]
-            if W < 100000000000:
-                k = list(map(len(str(W)).__ge__, map(len, wt)))  # a longer token is heavier than W
-                if not all(k):
-                    wt = list(compress(wt, k))
-                    vt = list(compress(vt, k))
-            ws = list(map(int, wt))
-            if ws and max(ws) > W:
-                k = list(map(W.__ge__, ws))
-                ws = list(compress(ws, k))
-                vt = list(compress(vt, k))
-            if sum(ws) <= W:
-                r = sum(map(int, vt))
-            elif len(ws) * W <= 4000:
-                r = cap_dp(ws, list(map(int, vt)), W)
-            else:
-                need('r')
-                r = heavy(ws, vt, W)
+            need('g')
+            r = case(t, p, e, W)
         out.append(str(r))
         p = e
     fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
