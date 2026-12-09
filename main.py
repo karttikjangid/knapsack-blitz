@@ -19,11 +19,87 @@ def cap_dp(ws, vs, W):
     return dp >> (W * B)
 
 
-# Pieces compiled only when a case needs them: compiling costs CPU on every run.
-SRC = {'r': r'''
-from itertools import accumulate, compress, repeat
-from _operator import add, and_, le, lt, mul, rshift, sub, truediv
-from _bisect import bisect_left, bisect_right
+# Pieces compiled only when a case needs them: compiling costs CPU on every run,
+# so each test compiles just the code its cases use.
+SRC = {'g': r'''
+from itertools import compress
+
+
+def case(t, p, e, W):
+    # any case that is not trivial and not a tiny DP
+    wt = t[p:e:2]
+    vt = t[p + 1:e:2]
+    if W < 100000000000:
+        lw = len(str(W))
+        if max(map(len, wt)) > lw:  # a longer token is heavier than W
+            k = list(map(lw.__ge__, map(len, wt)))
+            wt = list(compress(wt, k))
+            vt = list(compress(vt, k))
+    ws = list(map(int, wt))
+    if ws and max(ws) > W:
+        k = list(map(W.__ge__, ws))
+        ws = list(compress(ws, k))
+        vt = list(compress(vt, k))
+    if sum(ws) <= W:
+        return sum(map(int, vt))
+    if len(ws) * W <= 4000:
+        return cap_dp(ws, list(map(int, vt)), W)
+    if W <= 4096 and len(ws) > 3 * W:
+        need('b')
+        ws, vs = buckets(ws, vt, W)
+        if len(ws) * W <= 60000:
+            return cap_dp(ws, vs, W)
+    else:
+        vs = list(map(int, vt))
+    need('f')
+    return fix(ws, vs, W)
+''', 'b': r'''
+from itertools import repeat
+from _operator import add, and_, mul, rshift
+from _bisect import bisect_left
+
+
+def buckets(ws, vt, W):
+    # Only the W // w most valuable items of each weight w can be used together.
+    # Float keys w * 2^32 + v stay exact (below 2^53) and sort faster than ints.
+    n = len(ws)
+    vf = list(map(float, vt))
+    cut = None
+    if W < 256 and n > 2000:
+        # Sort fewer: try only the values at or above a sampled threshold. A weight that
+        # keeps fewer than W // w items that way must have lost none, else start over.
+        f = 2.0 * W * W / n + 0.02
+        if f < 0.6:
+            s = sorted(vf[::16])
+            tau = s[int(len(s) * (1 - f))]
+            k = list(map(tau.__le__, vf))
+            cut = list(compress(ws, k)), list(compress(vf, k))
+    cb = None
+    while True:
+        a, b = cut or (ws, vf)
+        ks = sorted(map(add, map(mul, a, repeat(4294967296.0)), b))
+        keep = []
+        hi = 0
+        for w in range(1, W + 1):
+            lo = hi
+            hi = bisect_left(ks, (w + 1) * 4294967296.0, lo)
+            q = W // w
+            if cut and hi - lo < q:
+                if cb is None:
+                    cb = bytes(ws)  # every weight here is below 256
+                if cb.count(w) > hi - lo:
+                    break
+            if hi > lo:
+                keep += ks[max(lo, hi - q):hi]
+        else:
+            break
+        cut = None
+    keep = list(map(int, keep))
+    return list(map(rshift, keep, repeat(32))), list(map(and_, keep, repeat(0xFFFFFFFF)))
+''', 'f': r'''
+from itertools import accumulate, repeat
+from _operator import le, lt, mul, sub, truediv
+from _bisect import bisect_right
 
 
 def exact(ws, vs, W):
@@ -33,7 +109,7 @@ def exact(ws, vs, W):
     n = len(ws)
     cw = n * W
     cv = n * sum(vs)
-    if n <= 34 and (40 << (n >> 1)) < min(cw, cv):
+    if cw > 20000 and n <= 34 and (40 << (n >> 1)) < min(cw, cv):
         need('m')
         return mitm(ws, vs, W)
     if cw <= cv:
@@ -42,56 +118,10 @@ def exact(ws, vs, W):
     return val_dp(ws, vs, W)
 
 
-def heavy(ws, vt, W):
-    n = len(ws)
-    if W <= 4096 and n > 3 * W:
-        # only the W // w most valuable items of each weight w can be used together;
-        # float keys w * 2^32 + v stay exact (below 2^53) and sort faster than ints
-        vf = list(map(float, vt))
-        cut = None
-        if W < 256 and n > 2000:
-            # Sort fewer: try only the values at or above a sampled threshold. A weight that
-            # keeps fewer than W // w items that way must have lost none, else start over.
-            f = 2.0 * W * W / n + 0.02
-            if f < 0.6:
-                s = sorted(vf[::16])
-                tau = s[int(len(s) * (1 - f))]
-                k = list(map(tau.__le__, vf))
-                cut = list(compress(ws, k)), list(compress(vf, k))
-        cb = None
-        while True:
-            a, b = cut or (ws, vf)
-            ks = sorted(map(add, map(mul, a, repeat(4294967296.0)), b))
-            keep = []
-            hi = 0
-            for w in range(1, W + 1):
-                lo = hi
-                hi = bisect_left(ks, (w + 1) * 4294967296.0, lo)
-                q = W // w
-                if cut and hi - lo < q:
-                    if cb is None:
-                        cb = bytes(ws)  # every weight here is below 256
-                    if cb.count(w) > hi - lo:
-                        break
-                if hi > lo:
-                    keep += ks[max(lo, hi - q):hi]
-            else:
-                break
-            cut = None
-        keep = list(map(int, keep))
-        ws = list(map(rshift, keep, repeat(32)))
-        vs = list(map(and_, keep, repeat(0xFFFFFFFF)))
-        if len(ws) * W <= 60000:
-            return cap_dp(ws, vs, W)
-    else:
-        vs = list(map(int, vt))
-    return fix(ws, vs, W)
-
-
 def fix(ws, vs, W):
-    n = len(ws)
     # Lagrangian fixing at the critical ratio v_b / w_b, in exact integers:
     # forcing item j against the sign of d_j = v_j w_b - v_b w_j lowers the bound by |d_j| / w_b.
+    n = len(ws)
     order = sorted(range(n), key=list(map(truediv, vs, ws)).__getitem__, reverse=True)
     sw = list(map(ws.__getitem__, order))
     sv = list(map(vs.__getitem__, order))
@@ -115,20 +145,14 @@ def fix(ws, vs, W):
         return lb
     mid = list(map(le, map(abs, d), repeat(g)))
     if n > 34 and sum(mid) > 20:
-        # a better lower bound: the items around the break item solved exactly, the rest greedy
-        lo = max(0, b - 10)
-        hi = min(n, lo + 20)
-        cap = W - (pw[lo - 1] if lo else 0)
-        k = list(map(cap.__ge__, sw[lo:hi]))
-        x = list(compress(sw[lo:hi], k))
-        if x:
-            x = sum(sv[:lo]) + exact(x, list(compress(sv[lo:hi], k)), cap)
-            if x > lb:
-                lb = x
-                g = ub - (lb + 1) * wb
-                if g < 0:
-                    return lb
-                mid = list(map(le, map(abs, d), repeat(g)))
+        need('w')
+        x = window(sw, sv, pw, b, W)
+        if x > lb:
+            lb = x
+            g = ub - (lb + 1) * wb
+            if g < 0:
+                return lb
+            mid = list(map(le, map(abs, d), repeat(g)))
     fin = list(map(lt, repeat(g), d))
     base = sum(compress(vs, fin))
     room = W - sum(compress(ws, fin))
@@ -141,7 +165,24 @@ def fix(ws, vs, W):
     if not cw:
         return max(lb, base)
     return max(lb, base + exact(cw, cv, room))
+''', 'w': r'''
+def window(sw, sv, pw, b, W):
+    # a lower bound: items sorted by ratio, those before a window of 20 around the break
+    # item taken, the window solved exactly, the rest left out
+    lo = max(0, b - 10)
+    hi = min(len(sw), lo + 20)
+    cap = W - (pw[lo - 1] if lo else 0)
+    k = list(map(cap.__ge__, sw[lo:hi]))
+    x = list(compress(sw[lo:hi], k))
+    if not x:
+        return 0
+    return sum(sv[:lo]) + exact(x, list(compress(sv[lo:hi], k)), cap)
 ''', 'm': r'''
+from itertools import accumulate, repeat
+from _operator import add, and_, rshift
+from _bisect import bisect_right
+
+
 def mitm(ws, vs, W):
     n = len(ws)
     SH = (sum(vs) + 1).bit_length()
@@ -188,31 +229,6 @@ def val_dp(ws, vs, W):
         dp -= x & (g - (g >> sh))  # take dp - c off where it is not negative
     t = ((((W + 1) * ones) | H) - dp) & H
     return t.bit_count() - 1
-''', 'g': r'''
-from itertools import compress
-
-
-def case(t, p, e, W):
-    # any case that is not trivial and not a tiny DP
-    wt = t[p:e:2]
-    vt = t[p + 1:e:2]
-    if W < 100000000000:
-        lw = len(str(W))
-        if max(map(len, wt)) > lw:  # a longer token is heavier than W
-            k = list(map(lw.__ge__, map(len, wt)))
-            wt = list(compress(wt, k))
-            vt = list(compress(vt, k))
-    ws = list(map(int, wt))
-    if ws and max(ws) > W:
-        k = list(map(W.__ge__, ws))
-        ws = list(compress(ws, k))
-        vt = list(compress(vt, k))
-    if sum(ws) <= W:
-        return sum(map(int, vt))
-    if len(ws) * W <= 4000:
-        return cap_dp(ws, list(map(int, vt)), W)
-    need('r')
-    return heavy(ws, vt, W)
 '''}
 
 
